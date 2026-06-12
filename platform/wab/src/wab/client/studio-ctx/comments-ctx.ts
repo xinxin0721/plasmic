@@ -30,6 +30,7 @@ import { mkIdMap } from "@/wab/shared/collections";
 import {
   extractMentionedEmails,
   hasUserParticipatedInThread,
+  matchThreadBySearchQuery,
 } from "@/wab/shared/comments-utils";
 import {
   assert,
@@ -78,6 +79,7 @@ export class CommentsCtx {
     ApiNotificationSettings | undefined
   >(undefined);
   private _commentsFilter = observable.box<CommentFilter>("all");
+  private _searchQuery = observable.box<string>("");
   private readonly _drafts = {
     arenas: new WeakMap<AnyArena, string>(),
     threads: new WeakMap<ApiCommentThread, string>(),
@@ -178,6 +180,14 @@ export class CommentsCtx {
     this._commentsFilter.set(filter);
   }
 
+  searchQuery() {
+    return this._searchQuery.get();
+  }
+
+  setSearchQuery(query: string) {
+    this._searchQuery.set(query);
+  }
+
   branchId() {
     return this.studioCtx.dbCtx().branchInfo?.id;
   }
@@ -222,6 +232,17 @@ export class CommentsCtx {
     }
 
     return unresolvedThreads;
+  }
+
+  searchedThreads() {
+    const threads = this.filteredThreads();
+    const query = this.searchQuery();
+    if (!query) {
+      return threads;
+    }
+    return threads.filter((thread) =>
+      matchThreadBySearchQuery(query, thread.label, thread.comments)
+    );
   }
 
   private getQueryParams(): URLSearchParams {

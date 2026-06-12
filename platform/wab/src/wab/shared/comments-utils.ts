@@ -41,3 +41,26 @@ export function hasUserParticipatedInThread(
 ): boolean {
   return threadComments.some((tc) => tc.createdById === userId);
 }
+
+/**
+ * Returns true if the thread matches the given search query.
+ * Matches against the thread label and non-deleted comment bodies
+ * (case-insensitive). Returns true for empty queries.
+ */
+export function matchThreadBySearchQuery(
+  query: string,
+  label: string,
+  comments: Pick<ApiComment, "body" | "deletedAt">[]
+): boolean {
+  if (!query) {
+    return true;
+  }
+  const lowerQuery = query.toLowerCase();
+  if (label.toLowerCase().includes(lowerQuery)) {
+    return true;
+  }
+  return comments.some(
+    (comment) =>
+      !comment.deletedAt && comment.body.toLowerCase().includes(lowerQuery)
+  );
+}

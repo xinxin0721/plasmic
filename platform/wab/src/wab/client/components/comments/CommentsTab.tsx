@@ -4,6 +4,7 @@ import {
   FilterValueToLabel,
   partitionThreadsForFrames,
 } from "@/wab/client/components/comments/utils";
+import Searchbox from "@/wab/client/components/widgets/Searchbox";
 import {
   DefaultCommentsTabProps,
   PlasmicCommentsTab,
@@ -56,7 +57,7 @@ export const CommentsTab = observer(function CommentsTab(
 
   const commentsCtx = studioCtx.commentsCtx;
 
-  const threads = commentsCtx.filteredThreads();
+  const threads = commentsCtx.searchedThreads();
 
   const { currentFrames, name, type } = getArenaDetails(currentArena);
 
@@ -73,6 +74,8 @@ export const CommentsTab = observer(function CommentsTab(
     commentsCtx.selfNotificationSettings()?.notifyAbout ??
     DEFAULT_NOTIFICATION_LEVEL;
 
+  const searchQuery = commentsCtx.searchQuery();
+
   return (
     <div
       className={"comments-tab flex-even"}
@@ -80,6 +83,12 @@ export const CommentsTab = observer(function CommentsTab(
         overflow: "scroll",
       }}
     >
+      <Searchbox
+        placeholder="Search comments..."
+        value={searchQuery}
+        onChange={(e) => commentsCtx.setSearchQuery(e.target.value)}
+        style={{ margin: "8px 8px 0" }}
+      />
       <PlasmicCommentsTab
         {...props}
         notificationsButton={{

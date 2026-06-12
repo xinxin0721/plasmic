@@ -1,4 +1,7 @@
-import { extractMentionedEmails } from "@/wab/shared/comments-utils";
+import {
+  extractMentionedEmails,
+  matchThreadBySearchQuery,
+} from "@/wab/shared/comments-utils";
 
 describe("extractMentionedEmails", function () {
   it("should extract user emails", () => {
@@ -131,5 +134,66 @@ describe("extractMentionedEmails", function () {
     const body = "Short @<a@b.co> works.";
     const emails = extractMentionedEmails(body);
     expect(emails).toEqual(["a@b.co"]);
+  });
+});
+
+describe("matchThreadBySearchQuery", () => {
+  it("should match all threads when query is empty", () => {
+    expect(
+      matchThreadBySearchQuery("", "Button", [
+        { body: "fix the color", deletedAt: null },
+      ])
+    ).toBe(true);
+  });
+
+  it("should match by thread label (case-insensitive)", () => {
+    expect(
+      matchThreadBySearchQuery("button", "Submit Button", [
+        { body: "unrelated", deletedAt: null },
+      ])
+    ).toBe(true);
+  });
+
+  it("should match by non-deleted comment body (case-insensitive)", () => {
+    expect(
+      matchThreadBySearchQuery("fix the color", "Button", [
+        { body: "Fix the Color please", deletedAt: null },
+      ])
+    ).toBe(true);
+  });
+
+  it("should not match deleted comment body", () => {
+    expect(
+      matchThreadBySearchQuery("secret", "Button", [
+        { body: "secret info", deletedAt: "2024-01-01T00:00:00.000Z" },
+      ])
+    ).toBe(false);
+  });
+
+  it("should match non-deleted comment even if other comments are deleted", () => {
+    expect(
+      matchThreadBySearchQuery("visible", "Button", [
+        { body: "deleted content", deletedAt: "2024-01-01T00:00:00.000Z" },
+        { body: "visible comment", deletedAt: null },
+      ])
+    ).toBe(true);
+  });
+
+  it("should not match when query does not appear in label or non-deleted comments", () => {
+    expect(
+      matchThreadBySearchQuery("nonexistent", "Button", [
+        { body: "some comment", deletedAt: null },
+        { body: "another comment", deletedAt: null },
+      ])
+    ).toBe(false);
+  });
+
+  it("should skip deleted comment body even if it matches", () => {
+    expect(
+      matchThreadBySearchQuery("keyword", "Heading", [
+        { body: "keyword here", deletedAt: "2024-06-01T00:00:00.000Z" },
+        { body: "no match here", deletedAt: null },
+      ])
+    ).toBe(false);
   });
 });
