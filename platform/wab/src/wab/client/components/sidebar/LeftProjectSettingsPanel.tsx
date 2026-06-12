@@ -3,6 +3,11 @@ import { promptDeleteDep } from "@/wab/client/components/modals/UpgradeDepModal"
 import { PropValueEditorContext } from "@/wab/client/components/sidebar-tabs/PropEditorRow";
 import { PropValueEditor } from "@/wab/client/components/sidebar-tabs/PropValueEditor";
 import {
+  contextMatchesSearch,
+  getMatchedPropNames,
+  SearchableContext,
+} from "@/wab/client/components/sidebar/contextSearchHelper";
+import {
   getValueSetState,
   LabeledItemRow,
 } from "@/wab/client/components/sidebar/sidebar-helpers";
@@ -59,6 +64,78 @@ type ComponentDependency = {
   component: Component;
   projectDependency: ProjectDependency | undefined;
 };
+
+/**
+ * Builds a SearchableContext from a TplComponent, extracting only editable props.
+ * Replicates the filtering logic from ContextPropEditor.
+ */
+function buildSearchableContext(
+  tpl: TplComponent,
+  studioCtx: StudioCtx
+): SearchableContext {
+  const component = tpl.component;
+  const tplOwnerComponent = tryGetTplOwnerComponent(tpl) ?? null;
+
+  // Compute componentProps for the hidden() check
+  const componentProps = Object.fromEntries(
+    tpl.vsettings[0].args
+      .filter(
+        (arg) =>
+          !isSlot(arg.param) &&
+          !findVariantGroupForParam(tpl.component, arg.param)
+      )
+      .map((arg) => [
+        paramToVarName(tpl.component, arg.param),
+        tryExtractJson(
+          asCode(arg.expr, {
+            projectFlags: studioCtx.projectFlags(),
+            component: tplOwnerComponent,
+            inStudio: true,
+          })
+        ),
+      ])
+  );
+
+  // Get editable params using the same filter as ContextPropEditor
+  const contextsMap = isHostLessCodeComponent(component)
+    ? studioCtx.getHostLessContextsMap()
+    : studioCtx.getRegisteredContextsMap();
+
+  const editableParams = getRealParams(component).filter((param) => {
+    const propType = contextsMap.get(component.name)?.meta.props[
+      param.variable.name
+    ];
+    const propTypeType = getPropTypeType(propType);
+
+    // Exclude styleScopeClass, themeResetClass, themeStyles
+    if (
+      propTypeType &&
+      isOneOf(propTypeType, ["styleScopeClass", "themeResetClass", "themeStyles"])
+    ) {
+      return false;
+    }
+
+    // Exclude hidden plain-object props
+    if (isPlainObjectPropType(propType) && propType.type !== "slot") {
+      const objPropType = propType;
+      return !swallow(() =>
+        objPropType.hidden?.(componentProps, null, { path: [] })
+      );
+    }
+
+    // Exclude ReactHTMLAttributes origin params
+    return param.origin !== ComponentPropOrigin.ReactHTMLAttributes;
+  });
+
+  return {
+    displayName: getComponentDisplayName(component),
+    overrideKey: makeGlobalContextPropName(component),
+    props: editableParams.map((param) => ({
+      variableName: param.variable.name,
+      displayName: getParamDisplayName(component, param),
+    })),
+  };
+}
 
 const LeftProjectSettingsPanel = observer(function LeftProjectSettingsPanel_() {
   const studioCtx = useStudioCtx();
@@ -137,13 +214,20 @@ const ContextsList = observer(function ContextsList_(props: {
   const { studioCtx, matcher, contexts, tplComponents } = props;
 
   const readOnly = studioCtx.getLeftTabPermission("settings") === "readable";
-  const filteredContexts = contexts.filter((c) =>
-    matcher.matches(getComponentDisplayName(c.component))
-  );
 
-  const filteredTplComponents = props.tplComponents.filter((tpl) =>
-    matcher.matches(getComponentDisplayName(tpl.component))
-  );
+  // Build searchable contexts and filter by search query
+  const filteredPairs = contexts
+    .map((c, idx) => ({
+      context: c,
+      tpl: tplComponents[idx],
+    }))
+    .filter(({ tpl }) => {
+      const searchable = buildSearchableContext(tpl, studioCtx);
+      return contextMatchesSearch(matcher, searchable);
+    });
+
+  const filteredContexts = filteredPairs.map((p) => p.context);
+  const filteredTplComponents = filteredPairs.map((p) => p.tpl);
 
   return (
     <SimpleReorderableList
@@ -172,16 +256,22 @@ const ContextsList = observer(function ContextsList_(props: {
       }
       customDragHandle
     >
-      {filteredContexts.map((c, idx) => (
-        <ContextRow
-          key={filteredTplComponents[idx].uuid}
-          studioCtx={studioCtx}
-          context={c}
-          tplComponent={filteredTplComponents[idx]}
-          matcher={matcher}
-          readOnly={readOnly}
-        />
-      ))}
+      {filteredContexts.map((c, idx) => {
+        const tpl = filteredTplComponents[idx];
+        const searchable = buildSearchableContext(tpl, studioCtx);
+        const matchedPropNames = getMatchedPropNames(matcher, searchable);
+        return (
+          <ContextRow
+            key={tpl.uuid}
+            studioCtx={studioCtx}
+            context={c}
+            tplComponent={tpl}
+            matcher={matcher}
+            matchedPropNames={matchedPropNames}
+            readOnly={readOnly}
+          />
+        );
+      })}
     </SimpleReorderableList>
   );
 });
@@ -191,6 +281,7 @@ const ContextRow = observer(function ContextRow_(props: {
   context: ComponentDependency;
   tplComponent: TplComponent;
   matcher: Matcher;
+  matchedPropNames: string[];
   isDragging?: boolean;
   dragHandleProps?: DraggableProvidedDragHandleProps;
   readOnly?: boolean;
@@ -200,6 +291,7 @@ const ContextRow = observer(function ContextRow_(props: {
     context,
     tplComponent,
     matcher,
+    matchedPropNames,
     isDragging,
     dragHandleProps,
     readOnly,
@@ -210,6 +302,13 @@ const ContextRow = observer(function ContextRow_(props: {
       (param) => param.origin !== ComponentPropOrigin.ReactHTMLAttributes
     ).length > 0;
   const componentName = getComponentDisplayName(context.component);
+
+  // Auto-open props dialog when search matches a prop
+  React.useEffect(() => {
+    if (matchedPropNames.length > 0 && hasParams) {
+      setIsVisible(true);
+    }
+  }, [matchedPropNames, hasParams]);
 
   React.useEffect(() => {
     const dispose = autorun(() => {
