@@ -80,7 +80,7 @@ export class CommentsCtx {
   private _commentsFilter = observable.box<CommentFilter>("all");
   private readonly _drafts = {
     arenas: new WeakMap<AnyArena, string>(),
-    threads: new WeakMap<ApiCommentThread, string>(),
+    threads: new Map<CommentThreadId, string>(),
   };
   private _skipZoomOnFocus = false;
 
@@ -350,15 +350,15 @@ export class CommentsCtx {
   }
 
   getThreadDraft(thread: ApiCommentThread): string {
-    return this._drafts.threads.get(thread) || "";
+    return this._drafts.threads.get(thread.id) || "";
   }
 
   setThreadDraft(thread: ApiCommentThread, body: string) {
-    this._drafts.threads.set(thread, body);
+    this._drafts.threads.set(thread.id, body);
   }
 
   clearThreadDraft(thread: ApiCommentThread) {
-    this._drafts.threads.delete(thread);
+    this._drafts.threads.delete(thread.id);
   }
 
   private createThread(commentData: RootCommentData): ApiCommentThread {
