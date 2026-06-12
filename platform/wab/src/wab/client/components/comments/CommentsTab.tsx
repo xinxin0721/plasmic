@@ -2,6 +2,7 @@ import RootComment from "@/wab/client/components/comments/RootComment";
 import {
   CommentFilter,
   FilterValueToLabel,
+  filterThreadsBySearch,
   partitionThreadsForFrames,
 } from "@/wab/client/components/comments/utils";
 import {
@@ -14,7 +15,7 @@ import {
   getArenaFrames,
   isDedicatedArena,
 } from "@/wab/shared/Arenas";
-import { Dropdown, Menu } from "antd";
+import { Dropdown, Input, Menu } from "antd";
 import { observer } from "mobx-react";
 import * as React from "react";
 
@@ -49,6 +50,8 @@ export const CommentsTab = observer(function CommentsTab(
 ) {
   const studioCtx = useStudioCtx();
 
+  const [searchQuery, setSearchQuery] = React.useState("");
+
   const currentArena = studioCtx.currentArena;
   if (!currentArena) {
     return null;
@@ -56,7 +59,8 @@ export const CommentsTab = observer(function CommentsTab(
 
   const commentsCtx = studioCtx.commentsCtx;
 
-  const threads = commentsCtx.filteredThreads();
+  const filteredThreads_ = commentsCtx.filteredThreads();
+  const threads = filterThreadsBySearch(filteredThreads_, searchQuery);
 
   const { currentFrames, name, type } = getArenaDetails(currentArena);
 
@@ -80,6 +84,14 @@ export const CommentsTab = observer(function CommentsTab(
         overflow: "scroll",
       }}
     >
+      <div style={{ padding: "8px 8px 0" }}>
+        <Input
+          allowClear
+          placeholder="Search comments..."
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+        />
+      </div>
       <PlasmicCommentsTab
         {...props}
         notificationsButton={{

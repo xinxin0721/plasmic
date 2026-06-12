@@ -64,6 +64,30 @@ export function hasNonDeletedComments(thread: ApiCommentThread): boolean {
   return thread.comments.some((comment) => !comment.deletedAt);
 }
 
+/**
+ * Filters threads by matching a search query against thread label and
+ * non-deleted comment bodies (case-insensitive substring match).
+ * Deleted comment bodies (comment.deletedAt !== null) are excluded.
+ * Returns all threads unchanged when the query is empty or whitespace-only.
+ */
+export function filterThreadsBySearch(
+  threads: TplCommentThreads,
+  query: string
+): TplCommentThreads {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) {
+    return threads;
+  }
+  return threads.filter((thread) => {
+    if (thread.label.toLowerCase().includes(trimmed)) {
+      return true;
+    }
+    return thread.comments.some(
+      (c) => !c.deletedAt && c.body.toLowerCase().includes(trimmed)
+    );
+  });
+}
+
 export function getCommentThreadWithModelMetadata(
   studioCtx: StudioCtx,
   bundler: Bundler,
