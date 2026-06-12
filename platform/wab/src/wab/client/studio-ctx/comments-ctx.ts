@@ -80,7 +80,7 @@ export class CommentsCtx {
   private _commentsFilter = observable.box<CommentFilter>("all");
   private readonly _drafts = {
     arenas: new WeakMap<AnyArena, string>(),
-    threads: new WeakMap<ApiCommentThread, string>(),
+    threads: new Map<CommentThreadId, string>(),
   };
   private _skipZoomOnFocus = false;
 
@@ -349,16 +349,19 @@ export class CommentsCtx {
     this._drafts.arenas.delete(arena);
   }
 
-  getThreadDraft(thread: ApiCommentThread): string {
-    return this._drafts.threads.get(thread) || "";
+  getThreadDraft(threadOrId: ApiCommentThread | CommentThreadId): string {
+    const threadId = typeof threadOrId === "string" ? threadOrId : threadOrId.id;
+    return this._drafts.threads.get(threadId) || "";
   }
 
-  setThreadDraft(thread: ApiCommentThread, body: string) {
-    this._drafts.threads.set(thread, body);
+  setThreadDraft(threadOrId: ApiCommentThread | CommentThreadId, body: string) {
+    const threadId = typeof threadOrId === "string" ? threadOrId : threadOrId.id;
+    this._drafts.threads.set(threadId, body);
   }
 
-  clearThreadDraft(thread: ApiCommentThread) {
-    this._drafts.threads.delete(thread);
+  clearThreadDraft(threadOrId: ApiCommentThread | CommentThreadId) {
+    const threadId = typeof threadOrId === "string" ? threadOrId : threadOrId.id;
+    this._drafts.threads.delete(threadId);
   }
 
   private createThread(commentData: RootCommentData): ApiCommentThread {
