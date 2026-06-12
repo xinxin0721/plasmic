@@ -1,4 +1,5 @@
 import TeamMemberListItem from "@/wab/client/components/dashboard/TeamMemberListItem";
+import { filterTeamMembers } from "@/wab/client/components/dashboard/team-member-utils";
 import { Matcher } from "@/wab/client/components/view-common";
 import { Modal } from "@/wab/client/components/widgets/Modal";
 import ShareDialogContent from "@/wab/client/components/widgets/plasmic/ShareDialogContent";
@@ -55,29 +56,10 @@ function TeamMemberList_(
 
   // Team member filters + search
   const [filterSelect, setFilterSelect] = React.useState<string | null>("all");
-  let displayedMembers = members
-    .filter(
-      (m) =>
-        (m.type === "user" && matcher.matches(fullName(m))) ||
-        matcher.matches(m.email)
-    )
-    .filter((m) => {
-      if (filterSelect === "all") {
-        return true;
-      }
-      if (filterSelect === "none") {
-        return !perms.some((p) => p.user?.email === m.email);
-      }
-
-      return perms.some(
-        (p) =>
-          (p.user?.email || p?.email) === m.email &&
-          p.accessLevel === filterSelect
-      );
-    });
+  const filtered = filterTeamMembers(members, perms, query, filterSelect);
   // The following lines perform 2 stable sorts so the members are sorted by
   // access level rank -> name (or email, if it's a member with no user).
-  displayedMembers = sortBy(displayedMembers, (m) =>
+  let displayedMembers = sortBy(filtered, (m) =>
     m.type === "user" ? fullName(m) : m.email
   );
   displayedMembers = sortBy(
@@ -87,6 +69,12 @@ function TeamMemberList_(
         perms.find((p) => p.user?.email === m.email)?.accessLevel ?? "blocked"
       )
   );
+
+  const hasActiveFilters = matcher.hasQuery() || filterSelect !== "all";
+  const clearFilters = () => {
+    setQuery("");
+    setFilterSelect("all");
+  };
   return (
     <>
       <PlasmicTeamMemberList
@@ -130,6 +118,39 @@ function TeamMemberList_(
           ],
         }}
       >
+        {hasActiveFilters && (
+          <div
+            style={{
+              padding: "8px 16px",
+              fontSize: 12,
+              color: "#999",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+            }}
+          >
+            <span>
+              Showing {displayedMembers.length} of {members.length} members
+            </span>
+            <a
+              onClick={clearFilters}
+              style={{ cursor: "pointer", color: "#1877F2" }}
+            >
+              Clear all filters
+            </a>
+          </div>
+        )}
+        {displayedMembers.length === 0 && hasActiveFilters && (
+          <div
+            style={{
+              padding: "32px 16px",
+              textAlign: "center",
+              color: "#666",
+            }}
+          >
+            No members matching the current filters.
+          </div>
+        )}
         {displayedMembers.map((user) => (
           <TeamMemberListItem
             key={user.email}
