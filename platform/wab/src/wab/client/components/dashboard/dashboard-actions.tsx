@@ -388,6 +388,17 @@ type PromptWorkspaceResponse = MakeADT<
     noWorkspace: {};
   }
 >;
+/**
+ * Filters out the current workspace from the list of candidate
+ * destination workspaces for a move/duplicate operation.
+ */
+export function getCandidateWorkspacesForMove(
+  workspaces: ApiWorkspace[],
+  currentWorkspaceId: WorkspaceId | null
+): ApiWorkspace[] {
+  return workspaces.filter((w) => w.id !== currentWorkspaceId);
+}
+
 export async function promptMoveToWorkspace(
   appCtx: AppCtx,
   currentWorkspaceId: WorkspaceId | null,
@@ -399,9 +410,11 @@ export async function promptMoveToWorkspace(
   const { workspaces, perms } = appCtx;
   const allTeams = appCtx.getAllTeams();
 
-  const filteredWorkspaces = workspaces.filter(
+  const filteredWorkspaces = getCandidateWorkspacesForMove(
+    workspaces,
+    currentWorkspaceId
+  ).filter(
     (w) =>
-      w.id !== currentWorkspaceId &&
       accessLevelRank(
         getAccessLevelToResource(
           { type: "workspace", resource: w },
@@ -510,7 +523,7 @@ export async function promptWorkspace({
                     ))}
                 </Select.OptionGroup>
               ))}
-              {!selectedWorkspaceId && teams.length === 0 && (
+              {teams.length === 0 && (
                 <Select.Option value={null} isDisabled={true}>
                   {noWorkspacesMessage}
                 </Select.Option>

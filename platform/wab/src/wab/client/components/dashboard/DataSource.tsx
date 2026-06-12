@@ -44,7 +44,7 @@ function DataSource_(
                 onClick={async () => {
                     const response = await promptMoveToWorkspace(
                       appCtx,
-                      null,
+                      source.workspaceId,
                       false,
                       "Move"
                     );
