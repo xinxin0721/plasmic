@@ -34,14 +34,16 @@ function HostUrlInput({
     setDraftUrl(defaultUrl ?? "");
   }, [defaultUrl]);
 
-  const parsedDraftUrl = parseHostUrl(draftUrl);
+  const normalizedDraftUrl = normalizeHostUrl(draftUrl);
+  const parsedDraftUrl = parseHostUrl(normalizedDraftUrl);
   const validDraftUrl =
-    // Validate parsed URL first.
+    // Validate the normalized URL first.
     !!parsedDraftUrl &&
     validateHostUrl(parsedDraftUrl) &&
-    // Do a few more checks to ensure draftUrl is visually equivalent.
-    (draftUrl === parsedDraftUrl.toString() ||
-      draftUrl + "/" === parsedDraftUrl.toString()) &&
+    // Ensure normalization actually produced a canonical http(s) URL
+    // (reject ftp:// and other non-http(s) schemes that normalizeHostUrl
+    // returns as-is).
+    normalizedDraftUrl === parsedDraftUrl.toString() &&
     (expectedOrigin === undefined || parsedDraftUrl.origin === expectedOrigin);
 
   const handleBlur = () => {
@@ -87,7 +89,7 @@ function HostUrlInput({
                   if (!validDraftUrl || !parsedDraftUrl || confirmDisabled) {
                     return;
                   }
-                  onConfirm?.(draftUrl, parsedDraftUrl);
+                  onConfirm?.(normalizedDraftUrl, parsedDraftUrl);
                 },
                 disabled: !validDraftUrl || confirmDisabled,
               },

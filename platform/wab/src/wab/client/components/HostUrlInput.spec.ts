@@ -35,6 +35,33 @@ describe("normalizeHostUrl", () => {
     );
   });
 
+  it("does not normalize non-http(s) schemes", () => {
+    // ftp:// is not a valid host URL scheme — returned as-is so that
+    // downstream validation (validateHostUrl) will reject it.
+    expect(normalizeHostUrl("ftp://example.com")).toBe("ftp://example.com");
+    expect(normalizeHostUrl("ftp://example.com/plasmic-host")).toBe(
+      "ftp://example.com/plasmic-host"
+    );
+    expect(normalizeHostUrl("ws://example.com")).toBe("ws://example.com");
+  });
+
+  it("normalizes schemeless domain with path so it can be validated inline", () => {
+    // These are the key inputs for the bug fix: the user types a schemeless
+    // URL and clicks Confirm without blurring the input first.
+    // normalizeHostUrl must produce a canonical http(s) URL so the validation
+    // and confirm paths can accept it immediately.
+    const normalized = normalizeHostUrl("my-app.com/plasmic-host");
+    // Must be a fully canonical URL (parseable, matches toString()).
+    expect(new URL(normalized).toString()).toBe(normalized);
+    expect(normalized).toBe("https://my-app.com/plasmic-host");
+  });
+
+  it("normalizes schemeless local port with path so it can be validated inline", () => {
+    const normalized = normalizeHostUrl("localhost:3000/plasmic-host");
+    expect(new URL(normalized).toString()).toBe(normalized);
+    expect(normalized).toBe("http://localhost:3000/plasmic-host");
+  });
+
   it("canonicalizes valid URLs", () => {
     // doesn't change valid URLs, doesn't change scheme
     expect(normalizeHostUrl("http://my-app.com/")).toBe("http://my-app.com/");
