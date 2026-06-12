@@ -20,9 +20,48 @@ import {
 } from "@/wab/shared/Labels";
 import { APP_ROUTES } from "@/wab/shared/route/app-routes";
 import { fillRoute } from "@/wab/shared/route/route";
-import { Form } from "antd";
+import { Form, Input } from "antd";
 import React from "react";
 import useSWR from "swr";
+
+/**
+ * Check if a data source type supports at least one read operation.
+ */
+export function supportsReadOps(sourceType: string): boolean {
+  return getDataSourceMeta(sourceType).ops.some((op) => op.type === "read");
+}
+
+/**
+ * Check whether a data source type is the built-in tutorial database.
+ */
+export function isTutorialSource(sourceType: string): boolean {
+  return sourceType === "tutorialdb";
+}
+
+/**
+ * Filter and split data sources into non-tutorial / tutorial groups,
+ * applying readOpsOnly and search query constraints.
+ */
+export function filterDataSources(
+  sources: { name: string; source: string }[],
+  readOpsOnly: boolean,
+  searchQuery: string
+) {
+  const query = searchQuery.toLowerCase();
+  const matches = (s: { name: string; source: string }) => {
+    if (readOpsOnly && !supportsReadOps(s.source)) return false;
+    if (query && !s.name.toLowerCase().includes(query)) return false;
+    return true;
+  };
+  return {
+    nonTutorialSources: sources.filter(
+      (s) => !isTutorialSource(s.source) && matches(s)
+    ),
+    tutorialSources: sources.filter(
+      (s) => isTutorialSource(s.source) && matches(s)
+    ),
+  };
+}
 
 interface DataSourcePickerProps {
   sourceType?: DataSourceType;
@@ -58,6 +97,7 @@ export function DataSourcePicker({
     React.useState<WorkspaceId>();
   const [selectedSourceId, setSelectedSourceId] =
     React.useState(existingSourceId);
+  const [searchQuery, setSearchQuery] = React.useState("");
 
   return (
     <>
@@ -101,14 +141,22 @@ export function DataSourcePicker({
                   ({ workspace, dataSources }) =>
                     workspace.id === thisProjectsWorkspace.id
                 )?.dataSources ?? [];
-              const nonTutorialSources = sources.filter(
-                (source) => source.source !== "tutorialdb"
+              const { nonTutorialSources, tutorialSources } = filterDataSources(
+                sources,
+                !!readOpsOnly,
+                searchQuery
               );
-              const tutorialSources = sources.filter(
-                (source) => source.source === "tutorialdb"
-              );
+              const hasFilteredSources =
+                nonTutorialSources.length > 0 || tutorialSources.length > 0;
               return (
                 <Form.Item label={DATA_SOURCE_CAP} name={"sourceId"}>
+                  <Input
+                    placeholder="Search integrations..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    allowClear
+                    style={{ marginBottom: 8 }}
+                  />
                   <div className="flex">
                     <Select
                       name={"dataSource"}
@@ -134,42 +182,26 @@ export function DataSourcePicker({
                       >
                         Create a new {DATA_SOURCE_LOWER}...
                       </Select.Option>
-                      {nonTutorialSources
-                        .filter(
-                          (source) =>
-                            !readOpsOnly ||
-                            getDataSourceMeta(source.source).ops.some(
-                              (op) => op.type === "read"
-                            )
-                        )
-                        .map((source) => (
-                          <Select.Option
-                            key={source.id}
-                            textValue={source.name}
-                            value={source.id}
-                          >
-                            {source.name}
-                          </Select.Option>
-                        ))}
+                      {nonTutorialSources.map((source) => (
+                        <Select.Option
+                          key={source.id}
+                          textValue={source.name}
+                          value={source.id}
+                        >
+                          {source.name}
+                        </Select.Option>
+                      ))}
                       {tutorialSources.length > 0 && (
                         <Select.OptionGroup title="Plasmic Tutorial Integrations">
-                          {tutorialSources
-                            .filter(
-                              (source) =>
-                                !readOpsOnly ||
-                                getDataSourceMeta(source.source).ops.some(
-                                  (op) => op.type === "read"
-                                )
-                            )
-                            .map((source) => (
-                              <Select.Option
-                                key={source.id}
-                                textValue={source.name}
-                                value={source.id}
-                              >
-                                {source.name}
-                              </Select.Option>
-                            ))}
+                          {tutorialSources.map((source) => (
+                            <Select.Option
+                              key={source.id}
+                              textValue={source.name}
+                              value={source.id}
+                            >
+                              {source.name}
+                            </Select.Option>
+                          ))}
                         </Select.OptionGroup>
                       )}
                     </Select>
@@ -177,6 +209,16 @@ export function DataSourcePicker({
                       <Icon icon={RefreshsvgIcon} />
                     </IconButton>
                   </div>
+                  {!hasFilteredSources && (
+                    <div
+                      style={{ color: "#999", marginTop: 4 }}
+                      data-test-id="data-source-picker-empty"
+                    >
+                      {searchQuery
+                        ? "No matching integrations."
+                        : "Your workspace has no integrations that support the required operations."}
+                    </div>
+                  )}
                 </Form.Item>
               );
             })()
