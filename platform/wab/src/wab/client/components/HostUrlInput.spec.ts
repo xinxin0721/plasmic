@@ -1,6 +1,6 @@
 import { _testonly } from "@/wab/client/components/HostUrlInput";
 
-const { normalizeHostUrl } = _testonly;
+const { normalizeHostUrl, parseHostUrl, validateHostUrl } = _testonly;
 
 describe("normalizeHostUrl", () => {
   it("trims inputs", () => {
@@ -63,5 +63,63 @@ describe("normalizeHostUrl", () => {
     expect(normalizeHostUrl("https://my-app.com:443/")).toBe(
       "https://my-app.com/"
     );
+  });
+});
+
+describe("validateHostUrl", () => {
+  it("accepts http and https URLs", () => {
+    expect(validateHostUrl(new URL("http://example.com"))).toBe(true);
+    expect(validateHostUrl(new URL("https://example.com"))).toBe(true);
+    expect(validateHostUrl(new URL("http://localhost:3000"))).toBe(true);
+  });
+
+  it("rejects non-http(s) schemes", () => {
+    expect(validateHostUrl(new URL("ftp://example.com"))).toBe(false);
+    expect(validateHostUrl(new URL("file:///tmp/index.html"))).toBe(false);
+    expect(validateHostUrl(new URL("data:text/plain,hello"))).toBe(false);
+  });
+});
+
+describe("schemeless URL validation (normalize → parse → validate)", () => {
+  function isValid(raw: string, expectedOrigin?: string): boolean {
+    const normalized = normalizeHostUrl(raw);
+    const parsed = parseHostUrl(normalized);
+    return (
+      !!parsed &&
+      validateHostUrl(parsed) &&
+      (normalized === parsed.toString() ||
+        normalized + "/" === parsed.toString()) &&
+      (expectedOrigin === undefined || parsed.origin === expectedOrigin)
+    );
+  }
+
+  it("validates schemeless domains", () => {
+    expect(isValid("my-app.com")).toBe(true);
+    expect(isValid("my-app.com/plasmic-host")).toBe(true);
+    expect(isValid("sub.my-app.com/plasmic-host")).toBe(true);
+  });
+
+  it("validates schemeless localhost and 127.0.0.1 with port", () => {
+    expect(isValid("localhost:3000")).toBe(true);
+    expect(isValid("localhost:3000/plasmic-host")).toBe(true);
+    expect(isValid("127.0.0.1:8000")).toBe(true);
+    expect(isValid("127.0.0.1:8000/plasmic-host")).toBe(true);
+  });
+
+  it("rejects ftp:// and other non-http(s) schemes", () => {
+    expect(isValid("ftp://evil.com")).toBe(false);
+    expect(isValid("ftp://evil.com/plasmic-host")).toBe(false);
+    expect(isValid("file:///tmp/index.html")).toBe(false);
+  });
+
+  it("respects expectedOrigin constraint", () => {
+    expect(isValid("my-app.com/plasmic-host", "https://my-app.com")).toBe(true);
+    expect(isValid("my-app.com/plasmic-host", "https://other.com")).toBe(false);
+    expect(
+      isValid("localhost:3000/plasmic-host", "http://localhost:3000")
+    ).toBe(true);
+    expect(
+      isValid("localhost:3000/plasmic-host", "https://localhost:3000")
+    ).toBe(false);
   });
 });

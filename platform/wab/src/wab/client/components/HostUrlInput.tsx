@@ -34,14 +34,15 @@ function HostUrlInput({
     setDraftUrl(defaultUrl ?? "");
   }, [defaultUrl]);
 
-  const parsedDraftUrl = parseHostUrl(draftUrl);
+  const normalizedUrl = normalizeHostUrl(draftUrl);
+  const parsedDraftUrl = parseHostUrl(normalizedUrl);
   const validDraftUrl =
     // Validate parsed URL first.
     !!parsedDraftUrl &&
     validateHostUrl(parsedDraftUrl) &&
-    // Do a few more checks to ensure draftUrl is visually equivalent.
-    (draftUrl === parsedDraftUrl.toString() ||
-      draftUrl + "/" === parsedDraftUrl.toString()) &&
+    // Do a few more checks to ensure normalizedUrl is visually equivalent.
+    (normalizedUrl === parsedDraftUrl.toString() ||
+      normalizedUrl + "/" === parsedDraftUrl.toString()) &&
     (expectedOrigin === undefined || parsedDraftUrl.origin === expectedOrigin);
 
   const handleBlur = () => {
@@ -87,7 +88,8 @@ function HostUrlInput({
                   if (!validDraftUrl || !parsedDraftUrl || confirmDisabled) {
                     return;
                   }
-                  onConfirm?.(draftUrl, parsedDraftUrl);
+                  setDraftUrl(normalizedUrl);
+                  onConfirm?.(normalizedUrl, parsedDraftUrl);
                 },
                 disabled: !validDraftUrl || confirmDisabled,
               },
@@ -144,7 +146,7 @@ function normalizeHostUrl(raw: string): string {
     return parsed.toString();
   }
 
-  if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
     const scheme =
       trimmed.startsWith("localhost:") || trimmed.startsWith("127.0.0.1:")
         ? "http"
@@ -160,4 +162,6 @@ function normalizeHostUrl(raw: string): string {
 
 export const _testonly = {
   normalizeHostUrl,
+  parseHostUrl,
+  validateHostUrl,
 };
