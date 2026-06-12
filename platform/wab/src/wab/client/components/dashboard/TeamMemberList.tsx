@@ -20,6 +20,38 @@ import { HTMLElementRefOf } from "@plasmicapp/react-web";
 import { sortBy } from "lodash";
 import * as React from "react";
 
+/**
+ * Filters team members by search query (matching name/email) and role.
+ * Does NOT sort — sorting is a presentation concern handled by the component.
+ */
+export function filterTeamMembers(
+  members: TeamMember[],
+  perms: ApiPermission[],
+  matcher: Matcher,
+  filterSelect: string | null
+): TeamMember[] {
+  return members
+    .filter(
+      (m) =>
+        (m.type === "user" && matcher.matches(fullName(m))) ||
+        matcher.matches(m.email)
+    )
+    .filter((m) => {
+      if (filterSelect === "all" || !filterSelect) {
+        return true;
+      }
+      if (filterSelect === "none") {
+        return !perms.some((p) => p.user?.email === m.email);
+      }
+
+      return perms.some(
+        (p) =>
+          (p.user?.email || p?.email) === m.email &&
+          p.accessLevel === filterSelect
+      );
+    });
+}
+
 interface TeamMemberListProps extends DefaultTeamMemberListProps {
   team?: ApiTeam;
   members: TeamMember[];
@@ -55,26 +87,9 @@ function TeamMemberList_(
 
   // Team member filters + search
   const [filterSelect, setFilterSelect] = React.useState<string | null>("all");
-  let displayedMembers = members
-    .filter(
-      (m) =>
-        (m.type === "user" && matcher.matches(fullName(m))) ||
-        matcher.matches(m.email)
-    )
-    .filter((m) => {
-      if (filterSelect === "all") {
-        return true;
-      }
-      if (filterSelect === "none") {
-        return !perms.some((p) => p.user?.email === m.email);
-      }
+  const hasActiveFilters = matcher.hasQuery() || (filterSelect !== "all" && filterSelect !== null);
 
-      return perms.some(
-        (p) =>
-          (p.user?.email || p?.email) === m.email &&
-          p.accessLevel === filterSelect
-      );
-    });
+  let displayedMembers = filterTeamMembers(members, perms, matcher, filterSelect);
   // The following lines perform 2 stable sorts so the members are sorted by
   // access level rank -> name (or email, if it's a member with no user).
   displayedMembers = sortBy(displayedMembers, (m) =>
@@ -87,6 +102,75 @@ function TeamMemberList_(
         perms.find((p) => p.user?.email === m.email)?.accessLevel ?? "blocked"
       )
   );
+
+  const clearFilters = () => {
+    setQuery("");
+    setFilterSelect("all");
+  };
+
+  const renderChildren = () => {
+    if (displayedMembers.length > 0) {
+      return displayedMembers.map((user) => (
+        <TeamMemberListItem
+          key={user.email}
+          user={user}
+          matcher={matcher}
+          perm={perms.find(
+            (p) => p.user?.email === user.email || p.email === user.email
+          )}
+          tier={tier}
+          changeRole={onChangeRole}
+          removeUser={onRemoveUser}
+          disabled={disabled}
+          teamId={team?.id}
+          perms={perms}
+        />
+      ));
+    }
+
+    if (hasActiveFilters) {
+      return (
+        <div
+          style={{
+            padding: "32px 0",
+            textAlign: "center",
+            color: "#666",
+          }}
+        >
+          <div style={{ marginBottom: 8 }}>
+            No members match your filters.
+          </div>
+          <button
+            type="button"
+            onClick={clearFilters}
+            style={{
+              background: "none",
+              border: "1px solid #d9d9d9",
+              borderRadius: 4,
+              padding: "4px 12px",
+              cursor: "pointer",
+              color: "#1890ff",
+            }}
+          >
+            Clear filters
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <div
+        style={{
+          padding: "32px 0",
+          textAlign: "center",
+          color: "#666",
+        }}
+      >
+        No members
+      </div>
+    );
+  };
+
   return (
     <>
       <PlasmicTeamMemberList
@@ -130,22 +214,18 @@ function TeamMemberList_(
           ],
         }}
       >
-        {displayedMembers.map((user) => (
-          <TeamMemberListItem
-            key={user.email}
-            user={user}
-            matcher={matcher}
-            perm={perms.find(
-              (p) => p.user?.email === user.email || p.email === user.email
-            )}
-            tier={tier}
-            changeRole={onChangeRole}
-            removeUser={onRemoveUser}
-            disabled={disabled}
-            teamId={team?.id}
-            perms={perms}
-          />
-        ))}
+        {hasActiveFilters && (
+          <div
+            style={{
+              padding: "4px 0",
+              fontSize: 13,
+              color: "#888",
+            }}
+          >
+            Showing {displayedMembers.length} of {members.length} members
+          </div>
+        )}
+        {renderChildren()}
       </PlasmicTeamMemberList>
       {sharedModal && team && (
         <Modal
