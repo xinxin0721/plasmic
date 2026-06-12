@@ -44,6 +44,7 @@ import { DefinedIndicatorType } from "@/wab/shared/defined-indicator";
 import {
   Component,
   isKnownExpr,
+  Param,
   ProjectDependency,
   TplComponent,
 } from "@/wab/shared/model/classes";
@@ -59,6 +60,80 @@ type ComponentDependency = {
   component: Component;
   projectDependency: ProjectDependency | undefined;
 };
+
+function computeComponentProps(
+  tpl: TplComponent,
+  studioCtx: StudioCtx
+): Record<string, any> {
+  const component = tryGetTplOwnerComponent(tpl) ?? null;
+  return Object.fromEntries(
+    tpl.vsettings[0].args
+      .filter(
+        (arg) =>
+          !isSlot(arg.param) &&
+          !findVariantGroupForParam(tpl.component, arg.param)
+      )
+      .map((arg) => [
+        paramToVarName(tpl.component, arg.param),
+        tryExtractJson(
+          asCode(arg.expr, {
+            projectFlags: studioCtx.projectFlags(),
+            component,
+            inStudio: true,
+          })
+        ),
+      ])
+  );
+}
+
+function getContextPropsMap(
+  component: Component,
+  studioCtx: StudioCtx
+): Record<string, any> | undefined {
+  return (
+    isHostLessCodeComponent(component)
+      ? studioCtx.getHostLessContextsMap()
+      : studioCtx.getRegisteredContextsMap()
+  ).get(component.name)?.meta.props;
+}
+
+export function getVisibleContextParams(
+  component: Component,
+  propsMap: Record<string, any> | undefined,
+  componentProps: Record<string, any>
+): Param[] {
+  return getRealParams(component).filter((param) => {
+    const propType = propsMap?.[param.variable.name];
+    const propTypeType = getPropTypeType(propType);
+    if (
+      propTypeType &&
+      isOneOf(propTypeType, ["styleScopeClass", "themeResetClass", "themeStyles"])
+    ) {
+      return false;
+    }
+    if (isPlainObjectPropType(propType) && propType.type !== "slot") {
+      return !swallow(() =>
+        propType.hidden?.(componentProps, null, { path: [] })
+      );
+    }
+    return param.origin !== ComponentPropOrigin.ReactHTMLAttributes;
+  });
+}
+
+export function matchesGlobalContext(
+  matcher: Matcher,
+  component: Component,
+  visibleParams: Param[]
+): boolean {
+  if (!matcher.hasQuery()) return true;
+  if (matcher.matches(getComponentDisplayName(component))) return true;
+  if (matcher.matches(makeGlobalContextPropName(component))) return true;
+  return visibleParams.some(
+    (p) =>
+      matcher.matches(getParamDisplayName(component, p)) ||
+      matcher.matches(p.variable.name)
+  );
+}
 
 const LeftProjectSettingsPanel = observer(function LeftProjectSettingsPanel_() {
   const studioCtx = useStudioCtx();
@@ -137,12 +212,22 @@ const ContextsList = observer(function ContextsList_(props: {
   const { studioCtx, matcher, contexts, tplComponents } = props;
 
   const readOnly = studioCtx.getLeftTabPermission("settings") === "readable";
-  const filteredContexts = contexts.filter((c) =>
-    matcher.matches(getComponentDisplayName(c.component))
-  );
 
-  const filteredTplComponents = props.tplComponents.filter((tpl) =>
-    matcher.matches(getComponentDisplayName(tpl.component))
+  const matchResults = contexts.map((c, idx) => {
+    const tpl = props.tplComponents[idx];
+    const propsMap = getContextPropsMap(c.component, studioCtx);
+    const componentProps = computeComponentProps(tpl, studioCtx);
+    const visibleParams = getVisibleContextParams(
+      c.component,
+      propsMap,
+      componentProps
+    );
+    return matchesGlobalContext(matcher, c.component, visibleParams);
+  });
+
+  const filteredContexts = contexts.filter((_, idx) => matchResults[idx]);
+  const filteredTplComponents = props.tplComponents.filter(
+    (_, idx) => matchResults[idx]
   );
 
   return (
@@ -309,52 +394,9 @@ const ContextPropEditor = observer(function ContextPropEditor_(props: {
 }) {
   const { studioCtx, tpl, readOnly } = props;
 
-  const component = tryGetTplOwnerComponent(tpl) ?? null;
-
-  const componentProps = Object.fromEntries(
-    tpl.vsettings[0].args
-      .filter(
-        (arg) =>
-          !isSlot(arg.param) &&
-          !findVariantGroupForParam(tpl.component, arg.param)
-      )
-      .map((arg) => [
-        paramToVarName(tpl.component, arg.param),
-        tryExtractJson(
-          asCode(arg.expr, {
-            projectFlags: studioCtx.projectFlags(),
-            component,
-            inStudio: true,
-          })
-        ),
-      ])
-  );
-
-  const params = getRealParams(tpl.component).filter((param) => {
-    const propType = (
-      isHostLessCodeComponent(tpl.component)
-        ? studioCtx.getHostLessContextsMap()
-        : studioCtx.getRegisteredContextsMap()
-    ).get(tpl.component.name)?.meta.props[param.variable.name];
-    const propTypeType = getPropTypeType(propType);
-    if (
-      propTypeType &&
-      isOneOf(propTypeType, [
-        "styleScopeClass",
-        "themeResetClass",
-        "themeStyles",
-      ])
-    ) {
-      return false;
-    }
-    if (isPlainObjectPropType(propType) && propType.type !== "slot") {
-      const objPropType = propType;
-      return !swallow(() =>
-        objPropType.hidden?.(componentProps, null, { path: [] })
-      );
-    }
-    return param.origin !== ComponentPropOrigin.ReactHTMLAttributes;
-  });
+  const componentProps = computeComponentProps(tpl, studioCtx);
+  const propsMap = getContextPropsMap(tpl.component, studioCtx);
+  const params = getVisibleContextParams(tpl.component, propsMap, componentProps);
   const contextDescription =
     tpl.component.codeComponentMeta?.description ?? undefined;
 
