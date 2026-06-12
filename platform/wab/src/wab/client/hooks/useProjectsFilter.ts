@@ -3,10 +3,12 @@ import { Matcher } from "@/wab/client/components/view-common";
 import { ApiCmsDatabase, ApiProject } from "@/wab/shared/ApiSchema";
 import { sortBy } from "lodash";
 import * as React from "react";
+import { useHistory, useLocation } from "react-router";
 import { useLocalStorage } from "react-use";
 
 const orderByStorageKey = "projectsFilter-orderBy";
 const defaultOrderBy = "updatedAt";
+const SEARCH_QUERY_PARAM = "q";
 
 interface UseProjectsFilter {
   projects: ApiProject[];
@@ -20,11 +22,42 @@ export function useProjectsFilter(
   unsortedDatabases: ApiCmsDatabase[] | undefined,
   matchWorkspace = true
 ): UseProjectsFilter {
+  const location = useLocation();
+  const history = useHistory();
+
   const [orderBy, setOrderBy] = useLocalStorage<string | null>(
     orderByStorageKey,
     defaultOrderBy
   );
-  const [query, setQuery] = React.useState("");
+
+  const [query, setQueryRaw] = React.useState(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get(SEARCH_QUERY_PARAM) ?? "";
+  });
+
+  const setQuery = React.useCallback(
+    (newQuery: string) => {
+      setQueryRaw(newQuery);
+      const params = new URLSearchParams(location.search);
+      if (newQuery) {
+        params.set(SEARCH_QUERY_PARAM, newQuery);
+      } else {
+        params.delete(SEARCH_QUERY_PARAM);
+      }
+      const newSearch = params.toString();
+      history.replace(
+        newSearch ? `${location.pathname}?${newSearch}` : location.pathname
+      );
+    },
+    [history, location.pathname, location.search]
+  );
+
+  // Sync local state when URL changes externally (e.g. browser back/forward)
+  React.useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const urlQuery = params.get(SEARCH_QUERY_PARAM) ?? "";
+    setQueryRaw((prev) => (prev !== urlQuery ? urlQuery : prev));
+  }, [location.search]);
 
   const matcher = new Matcher(query);
   const filteredProjects = unsortedProjects?.filter(
