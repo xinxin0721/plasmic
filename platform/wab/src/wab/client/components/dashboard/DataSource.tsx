@@ -13,6 +13,30 @@ import { HTMLElementRefOf } from "@plasmicapp/react-web";
 import { Dropdown, Menu, notification } from "antd";
 import * as React from "react";
 
+export async function handleMoveDataSource(
+  appCtx: AppCtx,
+  source: ApiDataSource,
+  onUpdate: () => Promise<any>
+) {
+  const response = await promptMoveToWorkspace(
+    appCtx,
+    source.workspaceId,
+    false,
+    "Move"
+  );
+  if (!response) {
+    return;
+  }
+  assert(response.result === "workspace", "Must specify a workspace");
+  await appCtx.api.updateDataSource(source.id, {
+    workspaceId: response.workspace.id,
+  });
+  notification.success({
+    message: `Integration ${source.name} moved to ${response.workspace.name}`,
+  });
+  await onUpdate();
+}
+
 export interface DataSourceProps extends DefaultDataSourceProps {
   appCtx: AppCtx;
   source: ApiDataSource;
@@ -41,31 +65,10 @@ function DataSource_(
               </Menu.Item>
               <Menu.Item
                 key="move"
-                onClick={async () => {
-                    const response = await promptMoveToWorkspace(
-                      appCtx,
-                      null,
-                      false,
-                      "Move"
-                    );
-                    if (!response) {
-                      return;
-                    }
-                    assert(
-                      response.result === "workspace",
-                      "Must specify a workspace"
-                    );
-                    await appCtx.api.updateDataSource(source.id, {
-                      workspaceId: response.workspace.id,
-                    });
-                    notification.success({
-                      message: `Integration ${source.name} moved to ${response.workspace.name}`,
-                    });
-                    await onUpdate();
-                  }}
-                >
-                  Move to workspace
-                </Menu.Item>
+                onClick={() => handleMoveDataSource(appCtx, source, onUpdate)}
+              >
+                Move to workspace
+              </Menu.Item>
             </Menu>
           )}
           trigger={["contextMenu"]}
