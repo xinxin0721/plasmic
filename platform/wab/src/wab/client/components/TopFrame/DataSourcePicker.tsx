@@ -7,7 +7,7 @@ import { Modal } from "@/wab/client/components/widgets/Modal";
 import Select from "@/wab/client/components/widgets/Select";
 import { useAppCtx } from "@/wab/client/contexts/AppContexts";
 import RefreshsvgIcon from "@/wab/client/plasmic/plasmic_kit_icons/icons/PlasmicIcon__RefreshSvg";
-import { ApiProject, WorkspaceId } from "@/wab/shared/ApiSchema";
+import { ApiDataSource, ApiProject, WorkspaceId } from "@/wab/shared/ApiSchema";
 import {
   DataSourceType,
   getDataSourceMeta,
@@ -20,7 +20,7 @@ import {
 } from "@/wab/shared/Labels";
 import { APP_ROUTES } from "@/wab/shared/route/app-routes";
 import { fillRoute } from "@/wab/shared/route/route";
-import { Form } from "antd";
+import { Form, Input } from "antd";
 import React from "react";
 import useSWR from "swr";
 
@@ -31,6 +31,37 @@ interface DataSourcePickerProps {
   onSelected: (result: { sourceId: string } | undefined) => Promise<void>;
   onCanceled: () => void;
   project: ApiProject;
+}
+
+export function filterDataSources(
+  sources: ApiDataSource[],
+  searchQuery: string,
+  readOpsOnly?: boolean
+) {
+  const query = searchQuery.trim().toLowerCase();
+
+  function applyFilters(list: ApiDataSource[]) {
+    return list
+      .filter(
+        (source) =>
+          !readOpsOnly ||
+          getDataSourceMeta(source.source).ops.some(
+            (op) => op.type === "read"
+          )
+      )
+      .filter(
+        (source) => !query || source.name.toLowerCase().includes(query)
+      );
+  }
+
+  const nonTutorialSources = applyFilters(
+    sources.filter((s) => s.source !== "tutorialdb")
+  );
+  const tutorialSources = applyFilters(
+    sources.filter((s) => s.source === "tutorialdb")
+  );
+
+  return { nonTutorialSources, tutorialSources };
 }
 
 export function DataSourcePicker({
@@ -58,6 +89,7 @@ export function DataSourcePicker({
     React.useState<WorkspaceId>();
   const [selectedSourceId, setSelectedSourceId] =
     React.useState(existingSourceId);
+  const [searchQuery, setSearchQuery] = React.useState("");
 
   return (
     <>
@@ -101,14 +133,20 @@ export function DataSourcePicker({
                   ({ workspace, dataSources }) =>
                     workspace.id === thisProjectsWorkspace.id
                 )?.dataSources ?? [];
-              const nonTutorialSources = sources.filter(
-                (source) => source.source !== "tutorialdb"
-              );
-              const tutorialSources = sources.filter(
-                (source) => source.source === "tutorialdb"
-              );
+              const { nonTutorialSources, tutorialSources } =
+                filterDataSources(sources, searchQuery, readOpsOnly);
+              const hasResults =
+                nonTutorialSources.length > 0 || tutorialSources.length > 0;
               return (
                 <Form.Item label={DATA_SOURCE_CAP} name={"sourceId"}>
+                  <Input
+                    placeholder={`Search ${DATA_SOURCE_PLURAL_LOWER}...`}
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    allowClear
+                    style={{ marginBottom: 8 }}
+                    data-testid="data-source-search"
+                  />
                   <div className="flex">
                     <Select
                       name={"dataSource"}
@@ -118,7 +156,7 @@ export function DataSourcePicker({
                           setAddNewDataSourceForWorkspace(
                             thisProjectsWorkspace.id
                           );
-                        } else {
+                        } else if (selectedId !== "__empty__") {
                           setSelectedSourceId(selectedId ?? undefined);
                         }
                       }}
@@ -134,43 +172,40 @@ export function DataSourcePicker({
                       >
                         Create a new {DATA_SOURCE_LOWER}...
                       </Select.Option>
-                      {nonTutorialSources
-                        .filter(
-                          (source) =>
-                            !readOpsOnly ||
-                            getDataSourceMeta(source.source).ops.some(
-                              (op) => op.type === "read"
-                            )
-                        )
-                        .map((source) => (
-                          <Select.Option
-                            key={source.id}
-                            textValue={source.name}
-                            value={source.id}
-                          >
-                            {source.name}
-                          </Select.Option>
-                        ))}
-                      {tutorialSources.length > 0 && (
-                        <Select.OptionGroup title="Plasmic Tutorial Integrations">
-                          {tutorialSources
-                            .filter(
-                              (source) =>
-                                !readOpsOnly ||
-                                getDataSourceMeta(source.source).ops.some(
-                                  (op) => op.type === "read"
-                                )
-                            )
-                            .map((source) => (
-                              <Select.Option
-                                key={source.id}
-                                textValue={source.name}
-                                value={source.id}
-                              >
-                                {source.name}
-                              </Select.Option>
-                            ))}
-                        </Select.OptionGroup>
+                      {hasResults ? (
+                        <>
+                          {nonTutorialSources.map((source) => (
+                            <Select.Option
+                              key={source.id}
+                              textValue={source.name}
+                              value={source.id}
+                            >
+                              {source.name}
+                            </Select.Option>
+                          ))}
+                          {tutorialSources.length > 0 && (
+                            <Select.OptionGroup title="Plasmic Tutorial Integrations">
+                              {tutorialSources.map((source) => (
+                                <Select.Option
+                                  key={source.id}
+                                  textValue={source.name}
+                                  value={source.id}
+                                >
+                                  {source.name}
+                                </Select.Option>
+                              ))}
+                            </Select.OptionGroup>
+                          )}
+                        </>
+                      ) : (
+                        <Select.Option
+                          key="__empty__"
+                          textValue=""
+                          value="__empty__"
+                          isDisabled
+                        >
+                          No matching {DATA_SOURCE_PLURAL_LOWER} found
+                        </Select.Option>
                       )}
                     </Select>
                     <IconButton onClick={() => mutate()}>
